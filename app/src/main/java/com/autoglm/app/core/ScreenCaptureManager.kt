@@ -57,7 +57,8 @@ object ScreenCaptureManager {
         val manager = context.getSystemService(MediaProjectionManager::class.java)
         manager?.createScreenCaptureIntent()
     } catch (e: Exception) {
-        Log.e(TAG, "createScreenCaptureIntent failed", e)
+        lastError = "createScreenCaptureIntent thất bại: ${e.javaClass.simpleName}: ${e.message}"
+        FileLogger.e(TAG, "createScreenCaptureIntent failed: ${e.message}", e)
         null
     }
 
@@ -80,11 +81,15 @@ object ScreenCaptureManager {
 
         releaseDisplay()
 
+        // Một số ROM Android 10/11 (và mọi bản targetSdk 34) từ chối cấp
+        // MediaProjection nếu foreground service chưa chạy trước đó.
+        startCaptureService(context)
+
         projection = try {
             manager.getMediaProjection(resultCode, data)
         } catch (e: Exception) {
             lastError = "getMediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}"
-            FileLogger.e(TAG, "getMediaProjection failed: ${e.message}")
+            FileLogger.e(TAG, "getMediaProjection failed: ${e.javaClass.simpleName}: ${e.message}", e)
             null
         }
 
@@ -115,18 +120,18 @@ object ScreenCaptureManager {
                 },
                 null
         )
-
-        // Android 10+ forbids MediaProjection without a foreground service
-        // of type mediaProjection.
-        startCaptureService(context)
     }
 
     /** Grab the latest frame. Must be called after onActivityResult(). */
     suspend fun captureBitmap(context: Context): Bitmap? = withContext(Dispatchers.IO) {
         val activeProjection = projection
         if (activeProjection == null) {
-            lastError = "Chưa có MediaProjection (chưa cấp quyền hoặc token đã hết hạn)"
-            FileLogger.w(TAG, "Chưa có MediaProjection, cần cấp quyền ghi màn hình lại")
+            // Giữ lại lý do cụ thể do onActivityResult() ghi nhận (ví dụ SecurityException)
+            // thay vì ghi đè bằng thông báo chung chung.
+            if (lastError == null) {
+                lastError = "Chưa có MediaProjection (chưa cấp quyền hoặc token đã hết hạn)"
+            }
+            FileLogger.w(TAG, "Chưa có MediaProjection: $lastError")
             return@withContext null
         }
 
