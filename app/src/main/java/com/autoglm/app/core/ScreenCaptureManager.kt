@@ -70,56 +70,68 @@ object ScreenCaptureManager {
             return
         }
 
-        appContext = context.applicationContext
-        FileLogger.i(TAG, "Đã nhận kết quả cấp quyền MediaProjection")
-        val manager = context.getSystemService(MediaProjectionManager::class.java)
-        if (manager == null) {
-            lastError = "Không lấy được MediaProjectionManager từ hệ thống"
-            FileLogger.e(TAG, "MediaProjectionManager unavailable")
-            return
-        }
-
-        releaseDisplay()
-
-        // Một số ROM Android 10/11 (và mọi bản targetSdk 34) từ chối cấp
-        // MediaProjection nếu foreground service chưa chạy trước đó.
-        startCaptureService(context)
-
-        projection = try {
-            manager.getMediaProjection(resultCode, data)
-        } catch (e: Exception) {
-            lastError = "getMediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}"
-            FileLogger.e(TAG, "getMediaProjection failed: ${e.javaClass.simpleName}: ${e.message}", e)
-            null
-        }
-
-        val activeProjection = projection
-        if (activeProjection == null) {
-            if (lastError == null) {
-                lastError = "Không lấy được MediaProjection từ kết quả cấp quyền"
+        try {
+            appContext = context.applicationContext
+            FileLogger.i(TAG, "Đã nhận kết quả cấp quyền MediaProjection")
+            val manager = context.getSystemService(MediaProjectionManager::class.java)
+            if (manager == null) {
+                lastError = "Không lấy được MediaProjectionManager từ hệ thống"
+                FileLogger.e(TAG, "MediaProjectionManager unavailable")
+                return
             }
-            FileLogger.e(TAG, "Không lấy được MediaProjection từ kết quả cấp quyền")
-            release()
-            return
-        }
-        FileLogger.i(TAG, "MediaProjection đã sẵn sàng")
 
-        activeProjection.registerCallback(
-                object : MediaProjection.Callback() {
-                    override fun onStop() {
-                        // Chỉ xử lý nếu đây vẫn là projection hiện tại. Callback của
-                        // token cũ có thể chạy trễ sau khi token mới đã được cấp —
-                        // nếu không kiểm tra, nó sẽ xóa nhầm token mới vừa lấy được.
-                        if (projection !== activeProjection) {
-                            FileLogger.w(TAG, "Bỏ qua onStop() của MediaProjection cũ")
-                            return
-                        }
-                        FileLogger.w(TAG, "MediaProjection stopped by system")
-                        release()
-                    }
-                },
+            releaseDisplay()
+
+            // Chỉ Android 14+ (targetSdk 34) bắt buộc FGS mediaProjection chạy
+            // TRƯỚC getMediaProjection(). Trên Android 10 việc này có thể gây
+            // crash hoặc bị ROM từ chối — nên bỏ qua hoàn toàn ở API cũ.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startCaptureService(context)
+            }
+
+            projection = try {
+                manager.getMediaProjection(resultCode, data)
+            } catch (e: Exception) {
+                lastError = "getMediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}"
+                FileLogger.e(
+                        TAG,
+                        "getMediaProjection failed: ${e.javaClass.simpleName}: ${e.message}",
+                        e
+                )
                 null
-        )
+            }
+
+            val activeProjection = projection
+            if (activeProjection == null) {
+                if (lastError == null) {
+                    lastError = "Không lấy được MediaProjection từ kết quả cấp quyền"
+                }
+                FileLogger.e(TAG, "Không lấy được MediaProjection: $lastError")
+                release()
+                return
+            }
+            FileLogger.i(TAG, "MediaProjection đã sẵn sàng")
+
+            activeProjection.registerCallback(
+                    object : MediaProjection.Callback() {
+                        override fun onStop() {
+                            // Callback của token cũ có thể chạy trễ sau khi token mới
+                            // được cấp; không được làm ảnh hưởng token hiện tại.
+                            if (projection !== activeProjection) {
+                                FileLogger.w(TAG, "Bỏ qua onStop() của MediaProjection cũ")
+                                return
+                            }
+                            FileLogger.w(TAG, "MediaProjection stopped by system")
+                            release()
+                        }
+                    },
+                    null
+            )
+        } catch (e: Throwable) {
+            lastError = "Lỗi khi xử lý quyền ghi màn hình: ${e.javaClass.simpleName}: ${e.message}"
+            FileLogger.e(TAG, "onActivityResult crash: ${e.javaClass.simpleName}: ${e.message}", e)
+            release()
+        }
     }
 
     /** Grab the latest frame. Must be called after onActivityResult(). */

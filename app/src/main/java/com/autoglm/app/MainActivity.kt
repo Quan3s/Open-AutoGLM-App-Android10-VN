@@ -39,6 +39,8 @@ class MainActivity : AppCompatActivity(), WebAppListener {
         private const val REQUEST_CODE_EXPORT_FILE = 10001
         private const val REQUEST_CODE_IMPORT_FILE = 10002
         private const val REQUEST_CODE_SCREEN_CAPTURE = 10003
+        private const val PREFS_CRASH = "autoglm_crash"
+        private const val KEY_LAST_CRASH = "last_crash"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -64,10 +66,30 @@ class MainActivity : AppCompatActivity(), WebAppListener {
     // Logs
     private var currentLogs = mutableListOf<LogEntry>()
     private val gson = Gson()
+    private var crashToReport: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Lưu crash lần trước để hiển thị ngay trên giao diện ở lần mở tiếp theo.
+        val crashPrefs = getSharedPreferences(PREFS_CRASH, MODE_PRIVATE)
+        crashToReport = crashPrefs.getString(KEY_LAST_CRASH, null)
+        crashPrefs.edit().remove(KEY_LAST_CRASH).apply()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                getSharedPreferences(PREFS_CRASH, MODE_PRIVATE)
+                        .edit()
+                        .putString(
+                                KEY_LAST_CRASH,
+                                throwable.stackTraceToString().take(4000)
+                        )
+                        .apply()
+            } catch (_: Exception) {
+            }
+            previousHandler?.uncaughtException(thread, throwable)
+        }
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -78,6 +100,19 @@ class MainActivity : AppCompatActivity(), WebAppListener {
         setupWebView()
         updateServiceStatusToWeb()
         initShizuku()
+
+        crashToReport?.let { crash ->
+            webView.postDelayed(
+                    {
+                        addLogAndSend(
+                                LogType.ERROR,
+                                "App đã crash ở lần trước: ${crash.take(700)}"
+                        )
+                    },
+                    1500
+            )
+            crashToReport = null
+        }
 
         // Handle back button: call JS first
         onBackPressedDispatcher.addCallback(
