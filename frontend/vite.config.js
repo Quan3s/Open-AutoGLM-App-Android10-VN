@@ -10,7 +10,9 @@ const androidWebViewCompat = {
   name: 'android-webview-file-compat',
   transformIndexHtml(html) {
     return html
-      .replace(/ type="module"/g, '')
+      // Keep `defer`: a classic script in <head> would run before
+      // <div id="app"> exists, so Vue would mount into nothing (black screen).
+      .replace(/ type="module"/g, ' defer')
       .replace(/ crossorigin(?=[\s=>])/g, '')
   },
 }
