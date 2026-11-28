@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AutoGLM</string>
+
+    <!-- MainActivity -->
+    <string name="task_input_hint">Nhập tác vụ, ví dụ: mở Taobao và tìm tai nghe Bluetooth</string>
+    <string name="btn_execute">Chạy tác vụ</string>
+    <string name="btn_stop">Dừng</string>
+    <string name="service_status">Trạng thái dịch vụ</string>
+    <string name="service_running">✅ Dịch vụ Accessibility đã bật</string>
+    <string name="service_stopped">❌ Dịch vụ Accessibility chưa bật</string>
+    <string name="accessibility_service_description">AutoGLM cần quyền Accessibility để thực hiện các thao tác tự động như chạm, vuốt, chụp màn hình. Dịch vụ chỉ được dùng khi bạn chủ động chạy tác vụ và không thu thập dữ liệu ngầm.</string>
+    <string name="btn_open_accessibility">Bật quyền Accessibility</string>
+    <string name="execution_log">Nhật ký thực thi</string>
+
+    <!-- SettingsActivity -->
+    <string name="settings_title">Cài đặt</string>
+    <string name="api_configs_title">Cấu hình API</string>
+    <string name="btn_add_api">+ Thêm</string>
+    <string name="btn_save">Lưu</string>
+    <string name="settings_saved">Đã lưu cài đặt</string>
+    <string name="empty_api_hint">Chưa có cấu hình API\nNhấn + ở góc trên bên phải để thêm</string>
+
+    <!-- Cấu hình API -->
+    <string name="api_key_label">API Key</string>
+    <string name="api_key_hint">Nhập API Key của bạn</string>
+    <string name="provider_label">Nhà cung cấp AI</string>
+    <string name="custom_endpoint_hint">URL điểm cuối API</string>
+    <string name="custom_model_hint">Tên mô hình</string>
+
+    <!-- Cài đặt nâng cao -->
+    <string name="advanced_settings">Cài đặt nâng cao</string>
+    <string name="max_retries_label">Số lần thử lại cho mỗi API</string>
+    <string name="polling_explanation">💡 Giải thích cơ chế luân phiên:\n• Có thể thêm nhiều cấu hình API\n• Mỗi lần gọi sẽ chọn ngẫu nhiên một API đang bật\n• Nếu lỗi, tự động chuyển sang API khác\n• Mọi mô hình đều hỗ trợ nhận diện hình ảnh (đa phương thức)</string>
+
+    <!-- Thông báo trạng thái -->
+    <string name="error_no_api_key">Vui lòng thêm cấu hình API trong phần Cài đặt</string>
+    <string name="error_no_accessibility">Vui lòng bật quyền Accessibility trước</string>
+    <string name="error_network">Lỗi mạng: %s</string>
+    <string name="error_custom_endpoint">Vui lòng điền điểm cuối và tên mô hình</string>
+    <string name="task_started">Đã bắt đầu chạy tác vụ</string>
+    <string name="task_completed">Đã hoàn thành tác vụ</string>
+    <string name="task_stopped">Đã dừng tác vụ</string>
+    <string name="action_tap">Chạm (%d, %d)</string>
+    <string name="action_swipe">Vuốt (%d,%d) → (%d,%d)</string>
+    <string name="action_input">Nhập: %s</string>
+    <string name="analyzing">Đang phân tích màn hình...</string>
+    <string name="retrying">Đang thử lại (%d/%d)...</string>
+    <string name="switching_api">Đang chuyển sang API khác...</string>
+</resources>

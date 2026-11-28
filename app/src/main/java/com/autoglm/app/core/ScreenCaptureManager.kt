@@ -1,0 +1,231 @@
+package com.autoglm.app.core
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.WindowManager
+import com.autoglm.app.service.ScreenCaptureService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Screen capture for Android 10 without root or Shizuku.
+ *
+ * Android 10 has no AccessibilityService.takeScreenshot(), and shell
+ * screencap needs ADB/root. MediaProjection + VirtualDisplay + ImageReader
+ * works with a normal user consent dialog instead.
+ */
+object ScreenCaptureManager {
+    private const val TAG = "ScreenCaptureManager"
+    private const val VIRTUAL_DISPLAY_NAME = "AutoGLMCapture"
+    private const val CAPTURE_TIMEOUT_MS = 2000L
+
+    @Volatile private var projection: MediaProjection? = null
+    @Volatile private var appContext: Context? = null
+
+    private var imageReader: ImageReader? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var captureDensity = 0
+
+    fun isReady(): Boolean = projection != null
+
+    /** Intent for MainActivity.startActivityForResult(). */
+    fun createCaptureIntent(context: Context): Intent? = try {
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        manager?.createScreenCaptureIntent()
+    } catch (e: Exception) {
+        Log.e(TAG, "createScreenCaptureIntent failed", e)
+        null
+    }
+
+    /** Call from MainActivity.onActivityResult() after user grants consent. */
+    fun onActivityResult(context: Context, resultCode: Int, data: Intent?) {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            release()
+            return
+        }
+
+        appContext = context.applicationContext
+        val manager = context.getSystemService(MediaProjectionManager::class.java)
+        if (manager == null) {
+            Log.e(TAG, "MediaProjectionManager unavailable")
+            return
+        }
+
+        releaseDisplay()
+
+        projection = try {
+            manager.getMediaProjection(resultCode, data)
+        } catch (e: Exception) {
+            Log.e(TAG, "getMediaProjection failed", e)
+            null
+        }
+
+        val activeProjection = projection
+        if (activeProjection == null) {
+            release()
+            return
+        }
+
+        activeProjection.registerCallback(
+                object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        Log.w(TAG, "MediaProjection stopped by system")
+                        release()
+                    }
+                },
+                null
+        )
+
+        // Android 10+ forbids MediaProjection without a foreground service
+        // of type mediaProjection.
+        startCaptureService(context)
+    }
+
+    /** Grab the latest frame. Must be called after onActivityResult(). */
+    suspend fun captureBitmap(context: Context): Bitmap? = withContext(Dispatchers.IO) {
+        val activeProjection = projection
+        if (activeProjection == null) {
+            Log.w(TAG, "No MediaProjection; request permission first")
+            return@withContext null
+        }
+
+        try {
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+                    .defaultDisplay.getRealMetrics(metrics)
+
+            val width = metrics.widthPixels
+            val height = metrics.heightPixels
+            val density = metrics.densityDpi
+            if (width <= 0 || height <= 0) return@withContext null
+
+            if (imageReader == null || width != captureWidth || height != captureHeight) {
+                releaseDisplay()
+                captureWidth = width
+                captureHeight = height
+                captureDensity = density
+
+                val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+                imageReader = reader
+                virtualDisplay =
+                        activeProjection.createVirtualDisplay(
+                                VIRTUAL_DISPLAY_NAME,
+                                width,
+                                height,
+                                density,
+                                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                                reader.surface,
+                                null,
+                                null
+                        )
+                // Give the virtual display a moment to produce its first frame.
+                delay(100)
+            }
+
+            var image: Image? = null
+            val deadline = System.currentTimeMillis() + CAPTURE_TIMEOUT_MS
+            while (image == null && System.currentTimeMillis() < deadline) {
+                image = imageReader?.acquireLatestImage()
+                if (image == null) delay(50)
+            }
+
+            if (image == null) {
+                Log.e(TAG, "No frame received from VirtualDisplay")
+                return@withContext null
+            }
+
+            try {
+                imageToBitmap(image, captureWidth, captureHeight)
+            } finally {
+                image.close()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "MediaProjection capture failed", e)
+            null
+        }
+    }
+
+    private fun imageToBitmap(image: Image, width: Int, height: Int): Bitmap? {
+        val plane = image.planes[0]
+        val buffer = plane.buffer
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val rowPadding = rowStride - pixelStride * width
+        if (pixelStride <= 0) return null
+
+        val bufferWidth = width + rowPadding / pixelStride
+        val bitmap = Bitmap.createBitmap(bufferWidth, height, Bitmap.Config.ARGB_8888)
+        bitmap.copyPixelsFromBuffer(buffer)
+
+        return if (bufferWidth == width) {
+            bitmap
+        } else {
+            Bitmap.createBitmap(bitmap, 0, 0, width, height)
+        }
+    }
+
+    private fun startCaptureService(context: Context) {
+        try {
+            val intent = Intent(context, ScreenCaptureService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start ScreenCaptureService", e)
+        }
+    }
+
+    private fun releaseDisplay() {
+        try {
+            virtualDisplay?.release()
+        } catch (e: Exception) {
+            Log.w(TAG, "VirtualDisplay release failed", e)
+        }
+        virtualDisplay = null
+        try {
+            imageReader?.close()
+        } catch (e: Exception) {
+            Log.w(TAG, "ImageReader close failed", e)
+        }
+        imageReader = null
+    }
+
+    /** Stop projection and its foreground service. */
+    fun release() {
+        releaseDisplay()
+        val context = appContext
+        val activeProjection = projection
+        projection = null
+        appContext = null
+        try {
+            activeProjection?.stop()
+        } catch (e: Exception) {
+            Log.w(TAG, "MediaProjection stop failed", e)
+        }
+        if (context != null) {
+            try {
+                context.stopService(Intent(context, ScreenCaptureService::class.java))
+            } catch (e: Exception) {
+                Log.w(TAG, "ScreenCaptureService stop failed", e)
+            }
+        }
+    }
+}
