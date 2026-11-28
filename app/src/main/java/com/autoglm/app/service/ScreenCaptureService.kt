@@ -7,9 +7,11 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.autoglm.app.MainActivity
 import com.autoglm.app.R
 
@@ -38,7 +40,16 @@ class ScreenCaptureService : Service() {
                     )
             getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
         }
-        startForeground(NOTIFICATION_ID, createNotification())
+        ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                createNotification(),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
+                    0
+                }
+        )
     }
 
     private fun createNotification(): Notification {
