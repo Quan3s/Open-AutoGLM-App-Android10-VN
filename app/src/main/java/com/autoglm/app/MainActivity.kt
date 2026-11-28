@@ -261,6 +261,7 @@ class MainActivity : AppCompatActivity(), WebAppListener {
             REQUEST_CODE_SCREEN_CAPTURE -> {
                 if (resultCode == android.app.Activity.RESULT_OK) {
                     ScreenCaptureManager.onActivityResult(this, resultCode, data)
+                    addLogAndSend(LogType.INFO, "Đã cấp quyền ghi màn hình (MediaProjection)")
                     pendingTask?.let { (task, mode) ->
                         runOnUiThread { executeTaskByMode(task, mode) }
                     }
@@ -326,18 +327,25 @@ class MainActivity : AppCompatActivity(), WebAppListener {
         runOnUiThread {
             val needsProjection =
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.R && mode != "shizuku"
-            if (needsProjection && !ScreenCaptureManager.isReady()) {
+            if (needsProjection) {
+                // A MediaProjection token from a previous run can go stale (service
+                // killed, user stopped casting, ...). Always ask for a fresh one so
+                // the first screenshot cannot fail silently.
+                ScreenCaptureManager.release()
                 val intent = ScreenCaptureManager.createCaptureIntent(this)
                 if (intent == null) {
+                    addLogAndSend(LogType.ERROR, "Không thể tạo yêu cầu quyền ghi màn hình")
                     pushToastToWeb("Không thể yêu cầu quyền chụp màn hình")
                     return@runOnUiThread
                 }
                 pendingTask = task to mode
+                addLogAndSend(LogType.INFO, "Đang yêu cầu quyền ghi màn hình (MediaProjection)...")
                 try {
                     startActivityForResult(intent, REQUEST_CODE_SCREEN_CAPTURE)
                 } catch (e: Exception) {
                     pendingTask = null
                     FileLogger.e(TAG, "Xin đồng ý MediaProjection thất bại: ${e.message}")
+                    addLogAndSend(LogType.ERROR, "Không thể mở màn hình cấp quyền: ${e.message}")
                     pushToastToWeb("Không thể mở màn hình cấp quyền chụp: ${e.message}")
                 }
                 return@runOnUiThread
@@ -1377,14 +1385,16 @@ class MainActivity : AppCompatActivity(), WebAppListener {
                         newInstruction
                     }
 
-            // 重新开始任务
+            // 重新开始任务 (cùng đi qua cổng xin quyền ghi màn hình như giao diện chính)
             if (isShizukuMode) {
                 shizukuTaskExecutor?.stop()
-                shizukuTaskExecutor?.executeTask(taskWithContext)
             } else {
                 taskExecutor?.stop()
-                taskExecutor?.executeTask(taskWithContext)
             }
+            startTaskWithScreenCapturePermission(
+                    taskWithContext,
+                    if (isShizukuMode) "shizuku" else "accessibility"
+            )
         }
     }
 

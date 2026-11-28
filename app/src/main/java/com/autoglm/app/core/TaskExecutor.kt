@@ -162,7 +162,7 @@ class TaskExecutor(
             if (screenshot == null) {
                 val hint =
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                            "Android 10 không có API chụp màn hình trợ năng gốc, hãy cho phép ghi màn hình (MediaProjection) rồi thử lại"
+                            "Không chụp được màn hình. Nhấn Bắt đầu lại để cấp quyền ghi màn hình (MediaProjection), sau đó thử lại"
                         } else {
                             "Hãy kiểm tra quyền trợ năng"
                         }

@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import com.autoglm.app.core.ScreenCaptureManager
 import com.autoglm.app.shizuku.ShizukuHelper
+import com.autoglm.app.util.FileLogger
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -412,7 +413,7 @@ class AutoGLMAccessibilityService : AccessibilityService() {
             }
 
             if (!screenshotFile.exists()) {
-                Log.e(TAG, "Android 10 shell screenshot failed: $output")
+                FileLogger.e(TAG, "Chụp bằng shell thất bại trên Android 10: $output")
                 null
             } else {
                 if (ShizukuHelper.isServiceBound()) {

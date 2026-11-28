@@ -16,6 +16,7 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
 import com.autoglm.app.service.ScreenCaptureService
+import com.autoglm.app.util.FileLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -60,9 +61,10 @@ object ScreenCaptureManager {
         }
 
         appContext = context.applicationContext
+        FileLogger.i(TAG, "Đã nhận kết quả cấp quyền MediaProjection")
         val manager = context.getSystemService(MediaProjectionManager::class.java)
         if (manager == null) {
-            Log.e(TAG, "MediaProjectionManager unavailable")
+            FileLogger.e(TAG, "MediaProjectionManager unavailable")
             return
         }
 
@@ -71,15 +73,17 @@ object ScreenCaptureManager {
         projection = try {
             manager.getMediaProjection(resultCode, data)
         } catch (e: Exception) {
-            Log.e(TAG, "getMediaProjection failed", e)
+            FileLogger.e(TAG, "getMediaProjection failed: ${e.message}")
             null
         }
 
         val activeProjection = projection
         if (activeProjection == null) {
+            FileLogger.e(TAG, "Không lấy được MediaProjection từ kết quả cấp quyền")
             release()
             return
         }
+        FileLogger.i(TAG, "MediaProjection đã sẵn sàng")
 
         activeProjection.registerCallback(
                 object : MediaProjection.Callback() {
@@ -100,7 +104,7 @@ object ScreenCaptureManager {
     suspend fun captureBitmap(context: Context): Bitmap? = withContext(Dispatchers.IO) {
         val activeProjection = projection
         if (activeProjection == null) {
-            Log.w(TAG, "No MediaProjection; request permission first")
+            FileLogger.w(TAG, "Chưa có MediaProjection, cần cấp quyền ghi màn hình lại")
             return@withContext null
         }
 
@@ -146,7 +150,7 @@ object ScreenCaptureManager {
             }
 
             if (image == null) {
-                Log.e(TAG, "No frame received from VirtualDisplay")
+                FileLogger.e(TAG, "Không nhận được khung hình từ VirtualDisplay (${width}x${height})")
                 return@withContext null
             }
 
@@ -156,7 +160,9 @@ object ScreenCaptureManager {
                 image.close()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "MediaProjection capture failed", e)
+            FileLogger.e(TAG, "Chụp MediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}")
+            // Token cũ có thể đã hết hạn; xóa để lần sau xin quyền lại từ đầu.
+            release()
             null
         }
     }
