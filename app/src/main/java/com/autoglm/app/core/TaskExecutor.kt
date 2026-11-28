@@ -162,7 +162,8 @@ class TaskExecutor(
             if (screenshot == null) {
                 val hint =
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                            "Không chụp được màn hình. Nhấn Bắt đầu lại để cấp quyền ghi màn hình (MediaProjection), sau đó thử lại"
+                            val detail = ScreenCaptureManager.lastError?.let { " Chi tiết: $it" } ?: ""
+                            "Không chụp được màn hình. Nhấn Bắt đầu lại để cấp quyền ghi màn hình (MediaProjection), sau đó thử lại.$detail"
                         } else {
                             "Hãy kiểm tra quyền trợ năng"
                         }

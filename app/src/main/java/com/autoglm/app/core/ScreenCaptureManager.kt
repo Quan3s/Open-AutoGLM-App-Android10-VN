@@ -36,6 +36,14 @@ object ScreenCaptureManager {
     @Volatile private var projection: MediaProjection? = null
     @Volatile private var appContext: Context? = null
 
+    /** Lý do gần nhất khiến việc chụp bằng MediaProjection thất bại. */
+    @Volatile var lastError: String? = null
+        private set
+
+    fun clearLastError() {
+        lastError = null
+    }
+
     private var imageReader: ImageReader? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var captureWidth = 0
@@ -56,6 +64,7 @@ object ScreenCaptureManager {
     /** Call from MainActivity.onActivityResult() after user grants consent. */
     fun onActivityResult(context: Context, resultCode: Int, data: Intent?) {
         if (resultCode != Activity.RESULT_OK || data == null) {
+            lastError = "Người dùng từ chối hoặc hủy hộp thoại cấp quyền"
             release()
             return
         }
@@ -64,6 +73,7 @@ object ScreenCaptureManager {
         FileLogger.i(TAG, "Đã nhận kết quả cấp quyền MediaProjection")
         val manager = context.getSystemService(MediaProjectionManager::class.java)
         if (manager == null) {
+            lastError = "Không lấy được MediaProjectionManager từ hệ thống"
             FileLogger.e(TAG, "MediaProjectionManager unavailable")
             return
         }
@@ -73,12 +83,16 @@ object ScreenCaptureManager {
         projection = try {
             manager.getMediaProjection(resultCode, data)
         } catch (e: Exception) {
+            lastError = "getMediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}"
             FileLogger.e(TAG, "getMediaProjection failed: ${e.message}")
             null
         }
 
         val activeProjection = projection
         if (activeProjection == null) {
+            if (lastError == null) {
+                lastError = "Không lấy được MediaProjection từ kết quả cấp quyền"
+            }
             FileLogger.e(TAG, "Không lấy được MediaProjection từ kết quả cấp quyền")
             release()
             return
@@ -104,6 +118,7 @@ object ScreenCaptureManager {
     suspend fun captureBitmap(context: Context): Bitmap? = withContext(Dispatchers.IO) {
         val activeProjection = projection
         if (activeProjection == null) {
+            lastError = "Chưa có MediaProjection (chưa cấp quyền hoặc token đã hết hạn)"
             FileLogger.w(TAG, "Chưa có MediaProjection, cần cấp quyền ghi màn hình lại")
             return@withContext null
         }
@@ -117,7 +132,10 @@ object ScreenCaptureManager {
             val width = metrics.widthPixels
             val height = metrics.heightPixels
             val density = metrics.densityDpi
-            if (width <= 0 || height <= 0) return@withContext null
+            if (width <= 0 || height <= 0) {
+                lastError = "Kích thước màn hình không hợp lệ (${width}x${height})"
+                return@withContext null
+            }
 
             if (imageReader == null || width != captureWidth || height != captureHeight) {
                 releaseDisplay()
@@ -150,6 +168,7 @@ object ScreenCaptureManager {
             }
 
             if (image == null) {
+                lastError = "Không nhận được khung hình từ VirtualDisplay (${width}x${height})"
                 FileLogger.e(TAG, "Không nhận được khung hình từ VirtualDisplay (${width}x${height})")
                 return@withContext null
             }
@@ -160,6 +179,7 @@ object ScreenCaptureManager {
                 image.close()
             }
         } catch (e: Exception) {
+            lastError = "Chụp MediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}"
             FileLogger.e(TAG, "Chụp MediaProjection thất bại: ${e.javaClass.simpleName}: ${e.message}")
             // Token cũ có thể đã hết hạn; xóa để lần sau xin quyền lại từ đầu.
             release()

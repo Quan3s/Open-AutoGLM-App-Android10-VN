@@ -332,6 +332,7 @@ class MainActivity : AppCompatActivity(), WebAppListener {
                 // killed, user stopped casting, ...). Always ask for a fresh one so
                 // the first screenshot cannot fail silently.
                 ScreenCaptureManager.release()
+                ScreenCaptureManager.clearLastError()
                 val intent = ScreenCaptureManager.createCaptureIntent(this)
                 if (intent == null) {
                     addLogAndSend(LogType.ERROR, "Không thể tạo yêu cầu quyền ghi màn hình")
@@ -978,11 +979,12 @@ class MainActivity : AppCompatActivity(), WebAppListener {
         setupTaskCallbacks()
         startFloatingWindow()
 
-        // Logs
+        // Logs: giữ lại các dòng xin quyền ghi màn hình phát ra trước khi task tạo executor
+        val logsBeforeTask = currentLogs.toList()
         lifecycleScope.launch {
             taskExecutor?.logs?.collect { logs ->
-                currentLogs = logs.toMutableList()
-                val json = gson.toJson(logs)
+                currentLogs = (logsBeforeTask + logs).toMutableList()
+                val json = gson.toJson(currentLogs)
                 sendToWeb("updateLogs", json)
             }
         }
