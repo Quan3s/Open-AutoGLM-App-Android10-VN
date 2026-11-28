@@ -1137,12 +1137,12 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue'
 import Bridge from './Bridge'
 
-// Android 10 WebView (Chrome < 92) does not provide generateId().
-// Use a small fallback so chat/log/task ids never break the UI on older devices.
+// Android 10 WebView (Chrome < 92) may not provide crypto.randomUUID().
+// Fall back to a simple id so chat/log/task ids never break the UI.
 function generateId(): string {
   try {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return generateId()
+      return crypto.randomUUID()
     }
   } catch (_) {
     // ignore and use fallback below

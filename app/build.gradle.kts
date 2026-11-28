@@ -11,8 +11,8 @@ android {
         applicationId = "com.autoglm.app"
         minSdk = 24  // Android 7.0
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0-android10-vn"
+        versionCode = 3
+        versionName = "1.1.1-android10-vn"
     }
 
     buildTypes {
