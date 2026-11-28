@@ -102,7 +102,14 @@ object ScreenCaptureManager {
         activeProjection.registerCallback(
                 object : MediaProjection.Callback() {
                     override fun onStop() {
-                        Log.w(TAG, "MediaProjection stopped by system")
+                        // Chỉ xử lý nếu đây vẫn là projection hiện tại. Callback của
+                        // token cũ có thể chạy trễ sau khi token mới đã được cấp —
+                        // nếu không kiểm tra, nó sẽ xóa nhầm token mới vừa lấy được.
+                        if (projection !== activeProjection) {
+                            FileLogger.w(TAG, "Bỏ qua onStop() của MediaProjection cũ")
+                            return
+                        }
+                        FileLogger.w(TAG, "MediaProjection stopped by system")
                         release()
                     }
                 },

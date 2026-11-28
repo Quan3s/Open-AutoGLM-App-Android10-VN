@@ -58,6 +58,9 @@ class MainActivity : AppCompatActivity(), WebAppListener {
     // Task waiting for Android 10 MediaProjection consent (task, mode)
     private var pendingTask: Pair<String, String>? = null
 
+    // Tự xin lại quyền chụp màn hình tối đa 1 lần nếu token cũ bị hết hạn.
+    private var captureRetryCount = 0
+
     // Logs
     private var currentLogs = mutableListOf<LogEntry>()
     private val gson = Gson()
@@ -311,10 +314,12 @@ class MainActivity : AppCompatActivity(), WebAppListener {
     // --- WebAppListener Implementation ---
 
     override fun onStartTask(task: String) {
+        captureRetryCount = 0
         startTaskWithScreenCapturePermission(task, "accessibility")
     }
 
     override fun onStartTaskWithMode(task: String, mode: String) {
+        captureRetryCount = 0
         startTaskWithScreenCapturePermission(task, mode)
     }
 
@@ -1012,7 +1017,22 @@ class MainActivity : AppCompatActivity(), WebAppListener {
             val result = taskExecutor?.executeTask(task)
             when (result) {
                 is TaskResult.Success -> pushToastToWeb("Tác vụ hoàn tất")
-                is TaskResult.Failed -> pushToastToWeb("Tác vụ thất bại: ${result.error}")
+                is TaskResult.Failed -> {
+                    val error = result.error
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                            captureRetryCount < 1 &&
+                            error.contains("Chụp màn hình thất bại")
+                    ) {
+                        captureRetryCount++
+                        addLogAndSend(
+                                LogType.WARNING,
+                                "Đang xin lại quyền ghi màn hình và thử lại tác vụ..."
+                        )
+                        startTaskWithScreenCapturePermission(task, "accessibility")
+                    } else {
+                        pushToastToWeb("Tác vụ thất bại: $error")
+                    }
+                }
                 else -> {}
             }
         }
